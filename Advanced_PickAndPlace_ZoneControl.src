@@ -1,0 +1,228 @@
+&ACCESS RVO1
+&COMMENT 
+&ACCESS RVO1
+&COMMENT Pick & Place with dynamic pallet positions + zone occupied/free + error handling + safe interrupt
+&ACCESS RVO1
+&COMMENT Advanced Pick & Place with Zone Control
+DEF Advanced_PickAndPlace_ZoneControl()
+
+   ; =====================
+   ; I/O mapping
+   ; =====================
+   SIGNAL GRIP_CLOSE   $OUT[1]
+   SIGNAL GRIP_OPEN    $OUT[2]
+   SIGNAL LIGHT_GREEN  $OUT[3]
+   SIGNAL LIGHT_RED    $OUT[4]
+
+   SIGNAL PART_OK      $IN[1]
+   SIGNAL SAFETY_OK    $IN[2]
+   SIGNAL ZONE_FREE    $IN[3]
+   SIGNAL PART_PRESENT $IN[4]
+
+   ; =====================
+   ; Variables
+   ; =====================
+   DECL INT idx
+   DECL INT maxRows, maxCols
+   DECL INT totalParts
+   DECL E6POS P_PICK_TGT
+   DECL E6POS P_PLACE_TGT
+   DECL E6POS Ptmp
+
+   ; =====================
+   ; Safety interrupt
+   ; =====================
+   GLOBAL INTERRUPT DECL 10 WHEN NOT SAFETY_OK DO SAFE_STOP()
+   INTERRUPT ON 10
+
+   ; =====================
+   ; INIT
+   ; =====================
+   GLOBAL INTERRUPT DECL 3 WHEN $STOPMESS==TRUE DO IR_STOPM()
+   INTERRUPT ON 3
+   BAS(#INITMOV,0)
+
+   ; =====================
+   ; HOME
+   ; =====================
+   BAS(#PTP_PARAMS,100)
+   PTP XHOME
+
+   ; =====================
+   ; Tool & Base
+   ; =====================
+   $TOOL = TOOL_DATA[1]
+   $BASE = BASE_DATA[1]
+
+   ; =====================
+   ; Parameters from DAT
+   ; =====================
+   maxRows = PAL_ROWS
+   maxCols = PAL_COLS
+   totalParts = maxRows * maxCols
+
+   ; =====================
+   ; Initial states
+   ; =====================
+   GRIP_OPEN   = TRUE
+   GRIP_CLOSE  = FALSE
+   LIGHT_GREEN = FALSE
+   LIGHT_RED   = FALSE
+
+   ; =====================
+   ; Wait safety
+   ; =====================
+   WAIT FOR SAFETY_OK
+
+   ; =====================
+   ; Main cycle
+   ; =====================
+   FOR idx = 1 TO totalParts
+
+      ; --- Calculate pick position ---
+      CALC_PALLET_POS(idx, P_PAL1_START, P_PICK_TGT)
+
+      ; --- Calculate place position ---
+      CALC_PALLET_POS(idx, P_PAL2_START, P_PLACE_TGT)
+
+      ; --- Pick ---
+      PICK_AT(P_PICK_TGT)
+
+      ; --- Check part ---
+      CHECK_PART_OK()
+
+      ; --- Wait free zone ---
+      WAIT_ZONE_FREE()
+
+      ; --- Place ---
+      PLACE_AT(P_PLACE_TGT)
+
+      ; --- Small safe retract ---
+      Ptmp = $POS_ACT
+      Ptmp.Z = Ptmp.Z + 60
+      LIN Ptmp
+
+   ENDFOR
+
+   ; =====================
+   ; End
+   ; =====================
+   LIGHT_GREEN = FALSE
+   LIGHT_RED   = FALSE
+   PTP XHOME
+
+END
+
+; =========================================================
+; Subprograms
+; =========================================================
+
+DEF CALC_PALLET_POS(idx:IN, P_START:IN, P_OUT:OUT)
+
+   DECL INT idx
+   DECL E6POS P_START
+   DECL E6POS P_OUT
+   DECL INT r, c
+
+   r = ((idx - 1) DIV PAL_COLS) + 1
+   c = ((idx - 1) MOD PAL_COLS) + 1
+
+   P_OUT = P_START
+   P_OUT.X = P_START.X + (c - 1) * STEP_X
+   P_OUT.Y = P_START.Y + (r - 1) * STEP_Y
+
+END
+
+DEF PICK_AT(P_TGT:IN)
+
+   DECL E6POS P_TGT
+   DECL E6POS P_SAFE
+
+   IF USE_PART_PRESENT_CHECK THEN
+      IF NOT PART_PRESENT THEN
+         MESSAGE("No part present at pick position!")
+         HALT
+      ENDIF
+   ENDIF
+
+   P_SAFE = P_TGT
+   P_SAFE.Z = P_TGT.Z + SAFE_Z
+
+   PTP P_SAFE
+   LIN P_TGT
+
+   GRIP_OPEN  = FALSE
+   GRIP_CLOSE = TRUE
+   WAIT SEC 0.2
+
+   LIN P_SAFE
+
+END
+
+DEF PLACE_AT(P_TGT:IN)
+
+   DECL E6POS P_TGT
+   DECL E6POS P_SAFE
+
+   P_SAFE = P_TGT
+   P_SAFE.Z = P_TGT.Z + SAFE_Z
+
+   PTP P_SAFE
+   LIN P_TGT
+
+   GRIP_OPEN  = TRUE
+   GRIP_CLOSE = FALSE
+   WAIT SEC 0.2
+
+   LIN P_SAFE
+
+END
+
+DEF CHECK_PART_OK()
+
+   IF NOT PART_OK THEN
+      WAIT SEC 0.3
+      IF NOT PART_OK THEN
+         MESSAGE("Part NOT OK - grip failed")
+         HALT
+      ENDIF
+   ENDIF
+
+END
+
+DEF WAIT_ZONE_FREE()
+
+   LIGHT_GREEN = FALSE
+   LIGHT_RED   = TRUE
+
+  TIMER[1] = 0
+   TIMER[1] = TRUE
+
+   WHILE NOT ZONE_FREE
+
+      IF TIMER[1] > 10.0 THEN
+         MESSAGE("ZONE_FREE timeout!")
+         TIMER[1] = FALSE
+         HALT
+      ENDIF
+
+      WAIT SEC 0.1
+   ENDWHILE
+
+   TIMER[1] = FALSE
+     LIGHT_RED   = FALSE
+   LIGHT_GREEN = TRUE
+END
+
+DEF SAFE_STOP()
+
+   LIGHT_GREEN = FALSE
+   LIGHT_RED   = TRUE
+
+   GRIP_OPEN  = TRUE
+   GRIP_CLOSE = FALSE
+
+   BRAKE
+   PTP XHOME
+
+END

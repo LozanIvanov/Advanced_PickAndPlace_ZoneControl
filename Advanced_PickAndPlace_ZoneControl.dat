@@ -1,0 +1,52 @@
+&ACCESS RVO1
+&COMMENT 
+&ACCESS RVO1
+&COMMENT Data file for Advanced_PickAndPlace_ZoneControl
+DEFDAT Advanced_PickAndPlace_ZoneControl PUBLIC
+
+   ; =====================
+   ; TOOL & BASE
+   ; =====================
+   TOOL_DATA[1] = {X 0, Y 0, Z 200, A 0, B 0, C 0}
+   BASE_DATA[1] = {X 500, Y 0, Z 0, A 0, B 0, C 0}
+
+   ; =====================
+   ; PALLET PARAMETERS
+   ; =====================
+   DECL INT PAL_ROWS
+   DECL INT PAL_COLS
+   PAL_ROWS = 3
+   PAL_COLS = 4
+
+   DECL REAL STEP_X
+   DECL REAL STEP_Y
+   STEP_X = 100.0
+   STEP_Y = 80.0
+
+   DECL REAL SAFE_Z
+   SAFE_Z = 150.0
+
+   ; =====================
+   ; OPTIONS
+   ; =====================
+   DECL BOOL USE_PART_PRESENT_CHECK
+   USE_PART_PRESENT_CHECK = FALSE
+
+   ; =====================
+   ; PALLET START POINTS
+   ; =====================
+   ; Source pallet (pick)
+   DECL E6POS P_PAL1_START
+   P_PAL1_START = {X 100, Y -200, Z 100, A 0, B 0, C 0}
+
+   ; Destination pallet (place)
+   DECL E6POS P_PAL2_START
+   P_PAL2_START = {X 500, Y 200, Z 100, A 0, B 0, C 0}
+
+   ; =====================
+   ; EXTERNAL DECLARATIONS
+   ; =====================
+   EXT BAS (BAS_COMMAND :IN, REAL :IN)
+   DECL INT SUCCESS
+
+ENDDAT
